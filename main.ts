@@ -9,7 +9,7 @@
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-game.ts';
@@ -30,6 +30,24 @@ for (const name of expectedShots) {
   if (!(head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff)) {
     throw new Error(`town-above-water: screenshots/${name} is not a JPEG`);
   }
+}
+
+// The capture manifest must describe exactly those four frames, in the
+// same order, and screenshots/ must hold nothing else: a stale shots.json
+// or a stray fifth file would otherwise only surface when the scorer
+// refuses the dossier for exceeding its four-screenshot cap.
+const shots = JSON.parse(readFileSync(join(here, 'shots.json'), 'utf8'));
+if (!Array.isArray(shots) || shots.length !== expectedShots.length) {
+  throw new Error(`town-above-water: shots.json must list exactly ${expectedShots.length} shots`);
+}
+shots.forEach((shot, i) => {
+  if (shot?.name !== expectedShots[i] || shot?.query !== `?shot=${i + 1}`) {
+    throw new Error(`town-above-water: shots.json[${i}] must be ${expectedShots[i]} with query ?shot=${i + 1}`);
+  }
+});
+const onDisk = readdirSync(join(here, 'screenshots')).sort();
+if (onDisk.join('\n') !== [...expectedShots].sort().join('\n')) {
+  throw new Error(`town-above-water: screenshots/ must contain exactly ${expectedShots.join(', ')} (found ${onDisk.join(', ') || 'nothing'})`);
 }
 
 mkdirSync(out, { recursive: true });
